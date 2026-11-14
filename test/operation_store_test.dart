@@ -48,6 +48,43 @@ void main() {
     );
   }
 
+  test(
+    'history upgrades its explicit rowid without changing journal or outbox',
+    () async {
+      await database.customStatement(
+        'CREATE VIEW v2_projection_history AS SELECT o.* FROM operations o',
+      );
+      await store.ensureProjectionHistory();
+      final first = await add('history-first');
+      final second = await add('history-second');
+      final rows = await database
+          .customSelect(
+            'SELECT rowid, operation_id FROM v2_projection_history ORDER BY rowid',
+          )
+          .get();
+      expect(rows.map((row) => row.read<int>('rowid')), [1, 2]);
+      expect(rows.map((row) => row.read<String>('operation_id')), [
+        first.operationId,
+        second.operationId,
+      ]);
+      await database.customStatement(
+        'INSERT INTO v2_projection_noops (operation_id, document_id) VALUES (?, ?)',
+        [first.operationId, first.documentId],
+      );
+      await OperationStore(database).ensureProjectionHistory();
+      final retained = await database
+          .customSelect(
+            'SELECT rowid FROM v2_projection_history ORDER BY rowid',
+          )
+          .getSingle();
+      expect(retained.read<int>('rowid'), 2);
+      expect((await store.pending()).map((op) => op.toJson()), [
+        first.toJson(),
+        second.toJson(),
+      ]);
+    },
+  );
+
   test('direct store writes reject malformed create payloads', () async {
     await expectLater(
       store.writeLocal(

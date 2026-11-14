@@ -1,1 +1,1 @@
-2026-11-14: final v2 rebase, localhost CORS and shared server policy
+2026-11-14: repair explicit projection rowid, existing views, Web helper and backup diagnostics

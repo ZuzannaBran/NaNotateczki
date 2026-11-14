@@ -952,12 +952,19 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
         throw StateError('Account changed before v2 backup.');
       }
       await backupRuntime.engine.syncNow();
-      if (!ownsScope() ||
-          backupRuntime.engine.lastError != null ||
-          (await backupRuntime.store.pending(
-            limit: 1,
-            includeDeferred: true,
-          )).isNotEmpty) {
+      if (!ownsScope()) {
+        throw StateError('Account changed during v2 backup synchronization.');
+      }
+      final syncError = backupRuntime.engine.lastError;
+      if (syncError != null) {
+        throw StateError(
+          'Remote backup is waiting for v2 synchronization: $syncError',
+        );
+      }
+      if ((await backupRuntime.store.pending(
+        limit: 1,
+        includeDeferred: true,
+      )).isNotEmpty) {
         throw StateError('V2 outbox must be ACKed before remote backup.');
       }
       await _accountSettingsSync?.syncNow();

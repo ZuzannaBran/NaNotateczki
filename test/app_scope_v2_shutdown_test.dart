@@ -205,6 +205,24 @@ void main() {
     final backupScheduler = tester
         .element(library)
         .read<RemoteBackupScheduler>();
+    await tester.runAsync(() async {
+      // Preserve the synchronization cause instead of incorrectly blaming ACKs.
+      await runtime.stop();
+      runtime.engine.lastError =
+          'Operation feed has an unresolved gap: test cause';
+      final uploadsBefore = calls
+          .where((call) => call == 'POST /v2/backups')
+          .length;
+      await backupScheduler.backupNow();
+      expect(backupScheduler.lastError, contains('unresolved gap: test cause'));
+      expect(backupScheduler.hasPendingBackup, isTrue);
+      expect(session.isSignedIn, isTrue);
+      expect(
+        calls.where((call) => call == 'POST /v2/backups').length,
+        uploadsBefore,
+      );
+      await runtime.start();
+    });
     final scope = tester.state(find.byType(AppScope)) as WidgetsBindingObserver;
     expect(await scope.didRequestAppExit(), ui.AppExitResponse.cancel);
     for (

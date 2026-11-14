@@ -66,11 +66,25 @@ class OperationStore {
       'CREATE TABLE IF NOT EXISTS v2_projection_noops ('
       'operation_id TEXT PRIMARY KEY, document_id TEXT NOT NULL)',
     );
-    await database.customStatement(
-      'CREATE VIEW IF NOT EXISTS v2_projection_history AS '
-      'SELECT o.* FROM operations o WHERE NOT EXISTS ('
-      'SELECT 1 FROM v2_projection_noops n WHERE n.operation_id = o.operation_id)',
-    );
+    // A view has no implicit rowid. Older SQLite versions returned NULL for
+    // it, while bundled SQLite rejects it. Upgrade only the derived view;
+    // the journal's durable insertion order and pending outbox stay intact.
+    final columns = await database
+        .customSelect('PRAGMA table_info(v2_projection_history)')
+        .get();
+    const createView =
+        'CREATE VIEW IF NOT EXISTS v2_projection_history AS '
+        'SELECT o.rowid AS rowid, o.* FROM operations o WHERE NOT EXISTS ('
+        'SELECT 1 FROM v2_projection_noops n WHERE n.operation_id = o.operation_id)';
+    if (columns.isNotEmpty &&
+        !columns.any((column) => column.read<String>('name') == 'rowid')) {
+      await database.transaction(() async {
+        await database.customStatement('DROP VIEW v2_projection_history');
+        await database.customStatement(createView);
+      });
+    } else {
+      await database.customStatement(createView);
+    }
   }
 
   final NotesDatabase database;

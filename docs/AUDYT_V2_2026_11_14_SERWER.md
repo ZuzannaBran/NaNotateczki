@@ -104,3 +104,38 @@ konkretnemu commitowi. Potem opublikować zgodnego klienta (#5), domknąć
 checkpointy/kompaktację (#4) i wykonać pozostałą akceptację. Nie wracać do
 projektowania lokalnego SQLite, nie usuwać operacji dla odblokowania kursora,
 nie resetować instalacji z powodu niezgodności wersji klienta i API.
+
+## Zgłoszenie klienta po audycie: blokada backupu (#8)
+
+Użytkowniczka zalogowała konto i dodała dane testowe. Chrome następnie
+pokazał błąd o braku ACK przed backupem. Wyrażenie w AppScope łączyło
+zmianę konta, błąd silnika i niepusty outbox w jeden komunikat. Poprawka
+rozdziela te przyczyny i zachowuje właściwy błąd synchronizacji w raporcie.
+Nie jest to jeszcze dowód usunięcia źródłowej blokady klienta.
+
+Odczytową kopię 32 operacji z mediami odtworzono na osobnej SQLite: PASS.
+Prywatne dane testowe nie są dodawane do repozytorium ani GitHub Issues.
+Oryginalny dziennik, outbox i assety nie są usuwane. Trwała kontynuacja:
+[issue #8](https://github.com/ZuzannaBran/NaNotateczki/issues/8).
+
+Poprzedni CI 43602336078 ujawnił drugi błąd testu Web: import helpera ikon
+z ../test/support nie jest obsługiwany przez Web integration driver.
+Helper przeniesiono do integration_test/support, zachowując kontrolę ikon.
+Późniejszy pełny CI ujawnił wspólną regresję rowid na platformach natywnych.
+Po połączeniu naprawy widoku, helpera Web i diagnostyki uruchamiamy ponownie
+pełną macierz dla jednego spójnego pakietu.
+
+### Potwierdzona regresja rowid
+
+CI 43603903137 nie przeszedł: 8 z 17 zadań zakończyło się błędem.
+Najważniejsza przyczyna: v2_projection_history definiowano przez SELECT o.*,
+a potem sortowano ORDER BY rowid. Widok nie miał jawnej kolumny rowid.
+Nowszy SQLite dołączony do aplikacji odrzucał zapytanie; starszy systemowy
+SQLite używany w lokalnych testach maskował błąd. Dlatego lokalne PASS
+nie stanowiły potwierdzenia aktualnych platform natywnych.
+
+Poprawka ujawnia o.rowid AS rowid i aktualizuje istniejącą definicję widoku.
+Nie przebudowuje ani nie usuwa tabel operacji/outboxu. Regresja sprawdza
+rzeczywistą, niepustą kolejność i zachowanie numerów po odfiltrowaniu no-op.
+Błąd backupu #8 jest wtórny wobec zatrzymanej synchronizacji; dodatkowa
+zmiana AppScope zachowuje rzeczywistą przyczynę zamiast maskować ją brakiem ACK.
